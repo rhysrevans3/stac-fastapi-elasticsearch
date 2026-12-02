@@ -531,7 +531,7 @@ def check_commands(
     """
     if path.nest:
         part_nest = ""
-        if "assets" not in path.parts:
+        if "assets" not in path.es_nest:
             for index, path_part in enumerate(path.parts):
 
                 # Create nested dictionaries if not present for merge operations
@@ -657,7 +657,14 @@ def add_commands(
             )
 
     else:
-        commands.add(f"ctx._source{path.es_path} = {value};")
+        if path.parts[0] == "assets" and len(path.parts) > 1:
+            asset_path = path.es_path.removeprefix(f"['assets']['{path.parts[1]}']")
+            commands.add(
+                f"for (a in ctx._source.assets) {{ if (a.es_key == '{path.parts[1]}') {{"  # noqa: E201
+                f"a{asset_path} = {value}; break;}} }}"
+            )
+        else:
+            commands.add(f"ctx._source{path.es_path} = {value};")
 
 
 def test_commands(
