@@ -531,7 +531,7 @@ def check_commands(
     """
     if path.nest:
         part_nest = ""
-        if "assets" not in path.es_nest:
+        if "assets" not in path.parts:
             for index, path_part in enumerate(path.parts):
 
                 # Create nested dictionaries if not present for merge operations
@@ -556,19 +556,21 @@ def check_commands(
 
     if from_path or op in ["remove", "replace", "test"]:
 
-        if isinstance(path.key, int):
-            commands.add(
-                f"if ((ctx._source{path.es_nest} instanceof ArrayList"
-                f" && ctx._source{path.es_nest}.size() < {abs(path.key)})"
-                f" || (!(ctx._source{path.es_nest} instanceof ArrayList)"
-                f" && !ctx._source{path.es_nest}.containsKey('{path.key}')))"
-                f"{{Debug.explain('{path.key} does not exist in {path.nest}');}}"  # noqa: E713
-            )
-        else:
-            commands.add(
-                f"if (!ctx._source{path.es_nest}.containsKey('{path.key}'))"
-                f"{{Debug.explain('{path.key} does not exist in {path.nest}');}}"  # noqa: E713
-            )
+        if "assets" not in path.parts:
+
+            if isinstance(path.key, int):
+                commands.add(
+                    f"if ((ctx._source{path.es_nest} instanceof ArrayList"
+                    f" && ctx._source{path.es_nest}.size() < {abs(path.key)})"
+                    f" || (!(ctx._source{path.es_nest} instanceof ArrayList)"
+                    f" && !ctx._source{path.es_nest}.containsKey('{path.key}')))"
+                    f"{{Debug.explain('{path.key} does not exist in {path.nest}');}}"  # noqa: E713
+                )
+            else:
+                commands.add(
+                    f"if (!ctx._source{path.es_nest}.containsKey('{path.key}'))"
+                    f"{{Debug.explain('{path.key} does not exist in {path.nest}');}}"  # noqa: E713
+                )
 
 
 def remove_commands(commands: ESCommandSet, path: ElasticPath) -> None:
