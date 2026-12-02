@@ -33,7 +33,7 @@ from tenacity import (
     wait_fixed,
 )
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("uvicorn.error")
 
 RETRY_MAX_ATTEMPTS_CONNECTION_ERROR = int(
     os.getenv("RETRY_MAX_ATTEMPTS_CONNECTION_ERROR", "5")
@@ -792,7 +792,7 @@ def operations_to_script(operations: list, create_nest: bool = False) -> dict:
         "params": params,
     }
 
-    logger.debug(f"Patch painless script: {script}")
+    logger.error(f"Patch painless script: {script}")
 
     return script
 
