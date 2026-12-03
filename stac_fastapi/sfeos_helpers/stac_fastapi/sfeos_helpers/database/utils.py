@@ -659,7 +659,7 @@ def add_commands(
             )
 
     else:
-        if path.parts[0] == "assets" and len(path.parts) > 1:
+        if len(path.parts) > 1 and path.parts[0] == "assets":
             asset_path = path.es_path.removeprefix(f"['assets']['{path.parts[1]}']")
             commands.add(
                 f"for (a in ctx._source.assets) {{ if (a.es_key == '{path.parts[1]}') {{"  # noqa: E201
