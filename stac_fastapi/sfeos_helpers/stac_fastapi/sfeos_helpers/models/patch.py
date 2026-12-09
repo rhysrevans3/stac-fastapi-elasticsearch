@@ -34,6 +34,8 @@ class ElasticPath(BaseModel):
 
     """
 
+    source: str = "ctx._source"
+
     parts: list[str] = []
     pointer_parts: list[str] = []
 

@@ -659,8 +659,8 @@ def check_commands(
                     value = f"['{sub_part}': {value}]"
 
                 commands.append(
-                    f"if (!ctx._source{part_nest}.containsKey('{path_part}'))"
-                    f"{{ctx._source{part_nest}['{path_part}'] = {value};}}"
+                    f"if (!{path.source}{part_nest}.containsKey('{path_part}'))"
+                    f"{{{path.source}{part_nest}['{path_part}'] = {value};}}"
                     f"{'' if index == len(path.parts) - 1 else' else '}"  # noqa: E275
                 )
 
@@ -668,8 +668,8 @@ def check_commands(
                 # ponytail: a numeric member name inside a path is read as an array
                 # index (400 on objects); dispatch on List/Map per segment if needed.
                 commands.append(
-                    f"if (!(ctx._source{part_nest} instanceof ArrayList)"
-                    f" || ctx._source{part_nest}.size() <= {path_part})"
+                    f"if (!({path.source}{part_nest} instanceof ArrayList)"
+                    f" || {path.source}{part_nest}.size() <= {path_part})"
                     f"{{Debug.explain('{path_part} in {path.path} does not exist');}}"
                 )
                 part_nest += f"[{path_part}]"
@@ -679,8 +679,8 @@ def check_commands(
                 # The parent must be an object: a list (e.g. "-" or a name in
                 # the middle of "/links/-/href") or a scalar has no members.
                 commands.append(
-                    f"if (!(ctx._source{part_nest} instanceof Map)"
-                    f" || !ctx._source{part_nest}.containsKey('{path_part}'))"
+                    f"if (!({path.source}{part_nest} instanceof Map)"
+                    f" || !{path.source}{part_nest}.containsKey('{path_part}'))"
                     f"{{Debug.explain('{path.pointer_parts[index]} in {path.path} does not exist');}}"
                 )
 
@@ -692,25 +692,25 @@ def check_commands(
             # Only "add" may target "-" on a list (RFC 6902 section 4.1); for
             # every other operation, and as a "from" path, it does not exist.
             commands.append(
-                f"if (!(ctx._source{path.es_nest} instanceof Map)"
-                f" || !ctx._source{path.es_nest}.containsKey('-'))"
+                f"if (!({path.source}{path.es_nest} instanceof Map)"
+                f" || !{path.source}{path.es_nest}.containsKey('-'))"
                 f"{{Debug.explain('- does not exist in {path.nest}');}}"  # noqa: E713
             )
         elif isinstance(path.key, int):
             # A negative key counts from the end, so -1 needs one element.
             bound = f"<= {path.key}" if path.key >= 0 else f"< {-path.key}"
             commands.append(
-                f"if ((ctx._source{path.es_nest} instanceof ArrayList"
-                f" && ctx._source{path.es_nest}.size() {bound})"
-                f" || (!(ctx._source{path.es_nest} instanceof ArrayList)"
-                f" && (!(ctx._source{path.es_nest} instanceof Map)"
-                f" || !ctx._source{path.es_nest}.containsKey('{path.raw_key}'))))"
+                f"if (({path.source}{path.es_nest} instanceof ArrayList"
+                f" && {path.source}{path.es_nest}.size() {bound})"
+                f" || (!({path.source}{path.es_nest} instanceof ArrayList)"
+                f" && (!({path.source}{path.es_nest} instanceof Map)"
+                f" || !{path.source}{path.es_nest}.containsKey('{path.raw_key}'))))"
                 f"{{Debug.explain('{path.raw_key} does not exist in {path.nest}');}}"  # noqa: E713
             )
         else:
             commands.append(
-                f"if (!(ctx._source{path.es_nest} instanceof Map)"
-                f" || !ctx._source{path.es_nest}.containsKey('{path.key}'))"
+                f"if (!({path.source}{path.es_nest} instanceof Map)"
+                f" || !{path.source}{path.es_nest}.containsKey('{path.key}'))"
                 f"{{Debug.explain('{path.pointer_parts[-1]} does not exist in {path.nest}');}}"  # noqa: E713
             )
 
@@ -728,11 +728,11 @@ def remove_commands(commands: list[str], path: ElasticPath, index: int) -> None:
     commands.append(f"def {variable};")
     if isinstance(path.key, int):
         commands.append(
-            f"if (ctx._source{path.es_nest} instanceof ArrayList)"
-            f"{{{variable} = ctx._source{path.es_nest}.remove({path.es_key});}} else "
+            f"if ({path.source}{path.es_nest} instanceof ArrayList)"
+            f"{{{variable} = {path.source}{path.es_nest}.remove({path.es_key});}} else "
         )
 
-    commands.append(f"{variable} = ctx._source{path.es_nest}.remove('{path.raw_key}');")
+    commands.append(f"{variable} = {path.source}{path.es_nest}.remove('{path.raw_key}');")
 
 
 def _allocate_script_param(params: dict, value: Any) -> str:
@@ -744,7 +744,6 @@ def _allocate_script_param(params: dict, value: Any) -> str:
     key = f"p{index}"
     params[key] = value
     return key
-
 
 def add_commands(
     commands: list[str],
@@ -767,14 +766,14 @@ def add_commands(
         value = f"{from_path.variable_name}_{index}"
 
     elif from_path is not None and isinstance(from_path.key, int):
-        source = f"ctx._source{from_path.es_nest}"
+        source = f"{path.source}{from_path.es_nest}"
         value = (
             f"deepCopy({source} instanceof ArrayList"
             f" ? {source}[{from_path.es_key}] : {source}['{from_path.raw_key}'])"
         )
 
     elif from_path is not None:
-        value = f"deepCopy(ctx._source{from_path.es_path})"
+        value = f"deepCopy({path.source}{from_path.es_path})"
 
     else:
         param_key = _allocate_script_param(params, operation.value)
@@ -782,13 +781,13 @@ def add_commands(
 
     if isinstance(path.key, int):
         commands.append(
-            f"if (ctx._source{path.es_nest} instanceof ArrayList)"
-            f"{{ctx._source{path.es_nest}.{'add' if operation.op in ['add', 'copy', 'move'] else 'set'}({path.es_key}, {value});}}"
-            f" else ctx._source{path.es_nest}['{path.raw_key}'] = {value};"
+            f"if ({path.source}{path.es_nest} instanceof ArrayList)"
+            f"{{{path.source}{path.es_nest}.{'add' if operation.op in ['add', 'copy', 'move'] else 'set'}({path.es_key}, {value});}}"
+            f" else {path.source}{path.es_nest}['{path.raw_key}'] = {value};"
         )
 
     else:
-        commands.append(f"ctx._source{path.es_path} = {value};")
+        commands.append(f"{path.source}{path.es_path} = {value};")
 
 
 def test_commands(
@@ -803,17 +802,17 @@ def test_commands(
     """
     param_key = _allocate_script_param(params, operation.value)
     value = f"params.{param_key}"
-    target = f"ctx._source{path.es_path}"
+    target = f"{path.source}{path.es_path}"
 
     if isinstance(path.key, int):
         commands.append(
-            f"if (ctx._source{path.es_nest} instanceof ArrayList)"
-            f"{{if (ctx._source{path.es_nest}[{path.es_key}] != {value})"
+            f"if ({path.source}{path.es_nest} instanceof ArrayList)"
+            f"{{if ({path.source}{path.es_nest}[{path.es_key}] != {value})"
             f"{{Debug.explain('Test failed `{path.path}`"
-            f" != ' + ctx._source{path.es_path});}}"
+            f" != ' + {path.source}{path.es_path});}}"
             f"}} else "
         )
-        target = f"ctx._source{path.es_nest}['{path.raw_key}']"
+        target = f"{path.source}{path.es_nest}['{path.raw_key}']"
 
     commands.append(
         f"if ({target} != {value})"
@@ -821,6 +820,80 @@ def test_commands(
         f" != ' + {target});}}"
     )
 
+def asset_commands(
+    commands: list[str],
+    operation: PatchOperation,
+    path: ElasticPath,
+    from_path: ElasticPath | None,
+    index: int,
+    params: dict,
+) -> None:
+    """Test value at path.
+
+    Args:
+        commands (List[str]): current commands
+        operation (PatchOperation): operation to run
+        path (ElasticPath): path for value to be tested
+        from_path (ElasticPath): path for value to be tested
+    """
+    if from_path.parts and from_path.parts[0] == "assets":
+        if from_path.parts == ["assets"]:
+            commands.append(
+                f"""
+                def from_asset{index};
+                for (int i = 0; i < ctx._source.assets.size(); i++) {{
+                    if (ctx._source.assets[i].es_key == '{from_path.es_key}') {{
+                        {from_path.variable_name}_{index} = ctx._source.assets{'[i]' if operation.op=="copy" else '.remove(i)'};
+                        break;
+                    }}
+                }}
+                """
+            )
+
+        else:
+            commands.append(f"def from_asset{index} = ctx._source.assets[from_asset{index}];")
+            from_path.source = f"from_asset{index}"
+
+    if operation.value and path.key == "assets" and not path.parts:
+        operation.value = [{"es_key": k, **v} for k, v in operation.value.items()]
+
+    if path.parts and path.parts[0] == "assets":
+        asset_key = path.es_key if path.parts else path.parts[1]
+        commands.append(
+            f"""
+            def asset{index} = ctx._source.assets.size();
+            for (int i = 0; i < ctx._source.assets.size(); i++) {{
+                if (ctx._source.assets[i].es_key == '{asset_key}') {{
+                    asset{index} = i;
+                    break;
+                }}
+            }}
+            """
+        )
+
+        if path.parts == ["assets"]:
+            param_key = _allocate_script_param(params, {"es_key": path.es_key, **operation.value})
+            value = f"params.{param_key}"
+
+            if operation.op in ["add", "replace"]:
+                commands.append(f"ctx._source.assets.{"add" if operation.op == "add" else "set"}(asset{index}, {value})")
+
+            if operation.op == "remove":
+                commands.append(f"ctx._source.assets.remove(asset{index});")
+
+            if operation.op in ["move", "copy"]:
+                # assumes that the move or copy is from another asset
+                commands.append(f"ctx._source.assets.add(asset{index}, from_asset{index});")
+
+            if operation.op == "test":
+                commands.append((
+                    f"(if asset{index} == ctx._source.assets.size())"
+                    f"{{Debug.explain('Test failed asset {path.key} does not exist')}}"
+                ))
+
+        else:
+            commands.append(f"asset{index} = ctx._source.assets[asset{index}];")
+            path.source = f"asset{index}"
 
 def operations_to_script(operations: list, create_nest: bool = False) -> dict:
     """Convert list of operation to painless script.
@@ -878,9 +951,20 @@ def operations_to_script(operations: list, create_nest: bool = False) -> dict:
 
     for index, operation in enumerate(operations):
         path = ElasticPath(path=operation.path)
+
         from_path = (
-            ElasticPath(path=operation.from_) if hasattr(operation, "from_") else None
+            ElasticPath(path=operation.from_)
+            if hasattr(operation, "from_")
+            else None
         )
+
+        if get_bool_env("STAC_INDEX_ASSETS"):
+            asset_commands(
+                commands=commands, operation=operation, path=path, from_path=from_path, index=index, params=params,
+            )
+
+            if path.parts and path.parts == ["assets"]:
+                continue
 
         check_commands(
             commands=commands, op=operation.op, path=path, create_nest=create_nest
