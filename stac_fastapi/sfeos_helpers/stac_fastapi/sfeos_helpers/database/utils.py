@@ -795,7 +795,7 @@ def operations_to_script(operations: list, create_nest: bool = False) -> dict:
             )
 
     scripts = []
-    for command_chunk in batched(commands, 100):
+    for command_chunk in batched(commands, 200):
         source = "".join(command_chunk)
 
         scripts.append({
