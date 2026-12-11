@@ -5,6 +5,7 @@ in Elasticsearch/OpenSearch, such as parameter validation.
 """
 
 import asyncio
+from itertools import batched
 import logging
 import os
 from functools import wraps
@@ -650,8 +651,8 @@ def add_commands(
             )
 
         else:
-            commands.add("def insertPos;")
             commands.add(
+                "def insertPos;"
                 f"if (ctx._source{path.es_nest} instanceof ArrayList){{"
                 f"insertPos = ctx._source{path.es_nest}.size() > 0 ? ctx._source{path.es_nest}.size() : 0;"
                 f"ctx._source{path.es_nest}.{'add' if operation.op in ['add', 'move'] else 'set'}(insertPos, {value});}}"
@@ -793,17 +794,19 @@ def operations_to_script(operations: list, create_nest: bool = False) -> dict:
                 commands=commands, operation=operation, path=path, params=params
             )
 
-    source = "".join(commands)
+    scripts = []
+    for command_chunk in batched(commands, 100):
+        source = "".join(command_chunk)
 
-    script = {
-        "source": source,
-        "lang": "painless",
-        "params": params,
-    }
+        scripts.append({
+            "source": source,
+            "lang": "painless",
+            "params": params,
+        })
 
-    logger.error(f"Patch painless script: {script}")
+    logger.error(f"Patch painless script: {scripts}")
 
-    return script
+    return scripts
 
 
 def sentry_initialize(

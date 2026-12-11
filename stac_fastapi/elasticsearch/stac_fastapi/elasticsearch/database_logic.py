@@ -1587,31 +1587,32 @@ class DatabaseLogic(BaseDatabaseLogic):
 
             # Write to database using script operations
             if script_operations:
-                script = operations_to_script(
+                scripts = operations_to_script(
                     script_operations, create_nest=create_nest
                 )
-                if isinstance(self.async_index_inserter, DatetimeIndexInserter):
-                    protect_datetime_script(
-                        script, self.async_index_inserter.use_datetime
-                    )
-                if version and document_index != version.index:
-                    # The version's document is gone; a replacement lives in
-                    # another index, so the tag no longer matches.
-                    raise precondition_failed(f"Item {item_id}")
-                try:
-                    await self.client.update(
-                        index=document_index,
-                        id=mk_item_id(item_id, collection_id),
-                        script=script,
-                        refresh=True,
-                        **(version.write_kwargs() if version else {}),
-                    )
-                except ESNotFoundError:
-                    if version:
-                        # The version's document is gone from its index, so
-                        # the tag no longer matches.
+                for script in scripts:
+                    if isinstance(self.async_index_inserter, DatetimeIndexInserter):
+                        protect_datetime_script(
+                            script, self.async_index_inserter.use_datetime
+                        )
+                    if version and document_index != version.index:
+                        # The version's document is gone; a replacement lives in
+                        # another index, so the tag no longer matches.
                         raise precondition_failed(f"Item {item_id}")
-                    raise
+                    try:
+                        await self.client.update(
+                            index=document_index,
+                            id=mk_item_id(item_id, collection_id),
+                            script=script,
+                            refresh=True,
+                            **(version.write_kwargs() if version else {}),
+                        )
+                    except ESNotFoundError:
+                        if version:
+                            # The version's document is gone from its index, so
+                            # the tag no longer matches.
+                            raise precondition_failed(f"Item {item_id}")
+                        raise
         except ESNotFoundError:
             raise NotFoundError(
                 f"Item {item_id} does not exist inside Collection {collection_id}"
@@ -2149,29 +2150,30 @@ class DatabaseLogic(BaseDatabaseLogic):
             else:
                 script_operations.append(operation)
 
-        script = operations_to_script(script_operations, create_nest=create_nest)
+        scripts = operations_to_script(script_operations, create_nest=create_nest)
 
-        if version is not None and not await index_behind_alias(
-            self.client, COLLECTIONS_INDEX, version.index
-        ):
-            raise precondition_failed(f"Collection {collection_id}")
-        try:
-            await self.client.update(
-                index=version.index if version else COLLECTIONS_INDEX,
-                id=collection_id,
-                script=script,
-                refresh=True,
-                **(version.write_kwargs() if version else {}),
-            )
-
-        except ESConflictError:
-            if version:
+        for script in scripts:
+            if version is not None and not await index_behind_alias(
+                self.client, COLLECTIONS_INDEX, version.index
+            ):
                 raise precondition_failed(f"Collection {collection_id}")
-            raise
-        except BadRequestError as exc:
-            raise HTTPException(
-                status_code=400, detail=exc.info["error"]["caused_by"]
-            ) from exc
+            try:
+                await self.client.update(
+                    index=version.index if version else COLLECTIONS_INDEX,
+                    id=collection_id,
+                    script=script,
+                    refresh=True,
+                    **(version.write_kwargs() if version else {}),
+                )
+
+            except ESConflictError:
+                if version:
+                    raise precondition_failed(f"Collection {collection_id}")
+                raise
+            except BadRequestError as exc:
+                raise HTTPException(
+                    status_code=400, detail=exc.info["error"]["caused_by"]
+                ) from exc
 
         collection = await self.find_collection(collection_id)
 
